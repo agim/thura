@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { chooseOption } from './controls'
+// These tests answer the API themselves; a request the app's service worker
+// passes on would reach the real server instead.
+test.use({ serviceWorkers: 'block' })
 const workspace = 'a0000000-0000-4000-8000-000000000001'
 const base = `/api/v1/workspaces/${workspace}`
 for (const width of [390, 1440]) {

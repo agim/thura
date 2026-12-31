@@ -45,7 +45,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 })
     await signIn(page)
     const subject = `Long message ${width} ${Date.now()}`
-    const paragraphs = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i + 1}: we are expanding our team and are interested in a long-term partnership with your platform.</p>`).join('')
+    const paragraphs = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i + 1}: ${'we are expanding our team and are interested in a long-term partnership with your platform, '.repeat(6)}as agreed.</p>`).join('')
     const long = await receive(page, subject, `${randomUUID()}@outside.example`, [], 'text/html', `${paragraphs}<p>The last line</p><script>document.body.dataset.ran = '1'</script>`)
     await page.goto(`/app/mail?message=${long.id}`)
     const frame = page.locator('.reader iframe.safe-email')
@@ -61,8 +61,10 @@ for (const width of [390, 1440]) {
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(500)
     // A narrower page wraps the text further: the frame follows.
     const before = (await frame.boundingBox())!.height
-    await page.setViewportSize({ width: width === 390 ? 300 : 1100, height: 844 })
-    await expect.poll(async () => (await frame.boundingBox())!.height).not.toBe(before)
+    await page.setViewportSize({ width: width === 390 ? 300 : 700, height: 844 })
+    await expect.poll(async () => (await frame.boundingBox())!.height).toBeGreaterThan(before + 200)
+    const content = await frame.evaluate((element: HTMLIFrameElement) => element.contentDocument!.documentElement.getBoundingClientRect().height)
+    expect(Math.abs((await frame.boundingBox())!.height - content)).toBeLessThanOrEqual(1)
     expect(await innerScroll(page)).toBe(0)
   })
 
