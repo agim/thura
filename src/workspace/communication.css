@@ -489,6 +489,16 @@
 #orbit-workspace.zero-workspace .notification-prompt > svg { flex: none; color: var(--teal, currentColor); }
 #orbit-workspace.zero-workspace .notification-prompt > p { flex: 1 1 220px; min-width: 0; margin: 0; }
 #orbit-workspace.zero-workspace .notification-prompt > button { flex: none; min-height: var(--app-control-height); }
+#orbit-workspace.zero-workspace .mail-thread { display: grid; grid-template-columns: minmax(0, 1fr); margin: 12px 0 20px; border-top: 1px solid var(--line); }
+#orbit-workspace.zero-workspace .mail-thread > button { justify-self: start; margin: 10px 0; }
+#orbit-workspace.zero-workspace .mail-thread-message { border-bottom: 1px solid var(--line); }
+#orbit-workspace.zero-workspace .mail-thread-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; width: 100%; min-height: 44px; padding: 10px 4px; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 13px; text-align: left; }
+#orbit-workspace.zero-workspace .mail-thread-row:hover { background: var(--canvas); }
+#orbit-workspace.zero-workspace .mail-thread-row.unread .mail-thread-sender { font-weight: 700; }
+#orbit-workspace.zero-workspace :is(.mail-thread-sender, .mail-thread-snippet) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#orbit-workspace.zero-workspace .mail-thread-row time { color: var(--quiet); font-size: 11px; }
+#orbit-workspace.zero-workspace .mail-thread-snippet { grid-column: 2 / -1; color: var(--quiet); font-size: 12px; }
+#orbit-workspace.zero-workspace .mail-thread-body { padding: 4px 0 16px; }
 #orbit-workspace.zero-workspace .mail-filter-on { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 #orbit-workspace.zero-workspace .mail-filter-on input { width: 18px; height: 18px; }
 #orbit-workspace.zero-workspace .mail-filter-field { display: grid; gap: 4px; }

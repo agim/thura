@@ -1,6 +1,6 @@
 import { ActionRow } from './ActionRow'
 import { ActionButton } from './ActionButton'
-import { useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { api, type AttachmentView } from '@lidza/client'
 import DOMPurify, { type Config } from 'dompurify'
@@ -114,6 +114,36 @@ const markdownStyle = ':root{--bg:#fff;--fg:#18181b;--quiet:#52525b;--soft:#f4f4
   + 'div{max-width:100%;overflow-x:auto}table{border-collapse:collapse}th,td{border:1px solid var(--line);padding:4px 10px;overflow-wrap:normal;vertical-align:top}th{background:var(--soft);text-align:left}'
   + '[align=right]{text-align:right}[align=center]{text-align:center}[align=left]{text-align:left}'
 
+/**
+ * The message in its own document, as tall as its content, so the page is the
+ * only thing that scrolls (a wide table still scrolls sideways in the frame).
+ * The sandbox keeps scripts, forms, popups and navigation off;
+ * allow-same-origin only lets this page read the content's height, and is
+ * harmless while allow-scripts is absent. Never add both.
+ */
+function MailFrame({ srcDoc }: { srcDoc: string }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const observer = useRef<ResizeObserver | null>(null)
+  const [height, setHeight] = useState<number>()
+  const fit = useCallback(() => {
+    observer.current?.disconnect()
+    const root = frame.current?.contentDocument?.documentElement
+    if (!frame.current || !root) return
+    root.style.overflowY = 'hidden'
+    const measure = () => {
+      // A sideways scrollbar takes room from the content.
+      const bar = Math.max(0, (root.ownerDocument.defaultView?.innerHeight ?? 0) - root.clientHeight)
+      setHeight(Math.ceil(root.getBoundingClientRect().height) + bar)
+    }
+    observer.current = new ResizeObserver(measure)
+    observer.current.observe(root)
+    observer.current.observe(frame.current)
+    measure()
+  }, [])
+  useEffect(() => () => observer.current?.disconnect(), [])
+  return <iframe ref={frame} title="Email body · external content blocked" sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={srcDoc} className="safe-email" style={{ height }} onLoad={fit} />
+}
+
 export function MailReader({ workspaceId, mailboxId, id, html, text, attachments }: {
   workspaceId: string; mailboxId: string; id: string; html: string; text: string; attachments: AttachmentView[]
 }) {
@@ -163,7 +193,7 @@ export function MailReader({ workspaceId, mailboxId, id, html, text, attachments
       <p className="small quiet">External images and links are blocked. Embedded images load only when requested.</p>
       {load.isPending && <p role="status">Loading embedded images…</p>}
       {(load.error || imageError) && <p role="alert">{load.error ? userError(load.error) : imageError}</p>}
-      <iframe title="Email body · external content blocked" sandbox="" referrerPolicy="no-referrer" srcDoc={srcDoc} className="safe-email" />
+      <MailFrame srcDoc={srcDoc} />
     </> : <div className="message">{text}</div>}
   </div>
 }

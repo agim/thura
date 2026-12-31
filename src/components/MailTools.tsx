@@ -1,14 +1,11 @@
 import { ActionButton } from './ActionButton'
-import { MessagesSquare } from 'lucide-react'
 import { ResourceLabelFilter } from './ResourceLabels'
 import { PinCheckbox, isPinned, pinAppNames, pinApps, useLabelPins, usePinLabel, type PinApp } from './PinnedLabels'
 import { userError } from '../lib/errors'
-import { displayDate } from '../lib/display-date'
 import { useWorkspaceManager } from '../lib/roles'
-import { ModalAction } from './ModalAction'
 import { useState } from 'react'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type MailItem, type MailboxView } from '@lidza/client'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, type MailboxView } from '@lidza/client'
 
 type Scope = { workspaceId: string; mailboxId: string }
 export function MailSignature({ scope, box }: { scope: Scope; box: MailboxView }) {
@@ -48,11 +45,4 @@ export function WorkspaceLabelSettings({ workspaceId }: { workspaceId: string })
 }
 export function MailLabelFilter({ scope, value, onChange, onPinned }: { scope: Scope; value: string; onChange: (value: string) => void; onPinned?: (text: string) => void }) {
   return <ResourceLabelFilter workspaceId={scope.workspaceId} value={value} onChange={onChange} pinApp="mail" onPinned={onPinned} />
-}
-export function MailConversation({ scope, item, onSelect }: { scope: Scope; item: MailItem; onSelect: (item: MailItem) => void }) {
-  const [open, setOpen] = useState(false)
-  const thread = useInfiniteQuery({ queryKey: ['mail-thread', scope.mailboxId, item.id], initialPageParam: '', queryFn: ({ pageParam, signal }) => api.listMailThread({ ...scope, id: item.id }, { query: { cursor: pageParam }, signal }), getNextPageParam: page => page.nextCursor || undefined })
-  const items = [...new Map(thread.data?.pages.flatMap(page => page.items).map(item => [item.id, item]) ?? []).values()]
-  if (items.length < 2 && !thread.hasNextPage) return null
-  return <ModalAction icon={<MessagesSquare size={18} aria-hidden="true" />} label="Related messages" onOpenChange={setOpen}>{thread.isPending && open && <p role="status">Loading conversation…</p>}{thread.isError && <p role="alert">{thread.error.message}</p>}{items.map(message => <ActionButton key={message.id} disabled={message.id === item.id} onClick={() => onSelect(message)}>{message.subject || '(No subject)'} · {message.fromAddress} · {displayDate(message.createdAt)}</ActionButton>)}{thread.hasNextPage && <ActionButton disabled={thread.isFetchingNextPage} onClick={() => void thread.fetchNextPage()}>Load earlier messages</ActionButton>}</ModalAction>
 }

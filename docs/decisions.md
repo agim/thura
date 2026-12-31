@@ -686,3 +686,15 @@ Touches: internal/mailfilter, internal/mailbox/filters.go, mail_filter, internal
 Why: Notifications kept failing on installed apps without any server error: the worker dropped a push whenever the browser listed a tab as focused on the view (stale for a backgrounded installed app, and a silent push makes Apple end the subscription), a subscription the browser or push service replaced stayed dead until the member noticed and turned it on again, and mail went out at normal urgency, which Android delays on an idle phone. The worker now asks the tab and shows the notification unless it answers in time (always on Safari and iOS), each visit re-registers a browser that had notifications on, and all kinds use Urgency high.
 
 Touches: scripts/sw.js, src/pwa.ts, src/lib/push.ts, src/lib/use-push-sync.ts, internal/push/push.go, docs/notifications.md
+
+## 2026-12-31: The mail reader fits its message, and the conversation shows inline
+
+Why: The message frame had sandbox="", so the page could not read its height and the message scrolled inside a 300px box, unusable on a phone. sandbox="allow-same-origin" without allow-scripts lets the page measure it while scripts, forms and navigation stay off (the HTML is still sanitised twice and under the CSP); never add allow-scripts beside it. The conversation was one icon beside Reply; its messages now expand in place around the open one, which keeps its address.
+
+Touches: src/components/MailReader.tsx, src/components/MailThread.tsx, src/components/LiveMail.tsx
+
+## 2026-12-31: Replies are threaded by every message they name, then by the sent mail they answer
+
+Why: API mail providers assign their own Message-ID and answer only their internal id, so a reply to a conversation started here names an id the mailbox never saw and began a new thread. Matching falls back to mail sent to that sender under the same subject within 90 days, only for a message that is a reply and names nothing known. Reading or starring no longer changes updated_at, which had moved read mail up the list with a new date.
+
+Touches: internal/mailbox/threads.go, db/queries/mail.sql, mail_item

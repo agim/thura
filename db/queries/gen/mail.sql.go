@@ -1051,7 +1051,7 @@ func (q *Queries) ListMailItemsPage(ctx context.Context, arg ListMailItemsPagePa
 }
 
 const listMailThreadPage = `-- name: ListMailThreadPage :many
-SELECT id, mailbox_id, author_id, folder, from_address, to_address, cc, bcc, subject, text_body, html_body, status, starred, unread, provider_id, delivery_reason, raw_key, external_id, thread_id, message_id, in_reply_to, references_header, send_at, created_at, updated_at FROM mail_item WHERE mailbox_id=$1 AND (id=$2 OR (thread_id<>'' AND thread_id=$3))
+SELECT id, mailbox_id, author_id, folder, from_address, to_address, cc, bcc, subject, text_body, html_body, status, starred, unread, provider_id, delivery_reason, raw_key, external_id, thread_id, message_id, in_reply_to, references_header, send_at, created_at, updated_at FROM mail_item WHERE mailbox_id=$1 AND (id=$2 OR (thread_id<>'' AND thread_id=$3 AND folder NOT IN ('spam','trash')))
 AND ($4::timestamptz IS NULL OR (updated_at,id)<($4::timestamptz,$5::uuid))
 ORDER BY updated_at DESC,id DESC LIMIT $6
 `
@@ -1065,6 +1065,8 @@ type ListMailThreadPageParams struct {
 	PageLimit  int32      `json:"page_limit"`
 }
 
+// A conversation: the message itself and the others of its thread, without
+// those in Spam or Trash.
 func (q *Queries) ListMailThreadPage(ctx context.Context, arg ListMailThreadPageParams) ([]MailItem, error) {
 	rows, err := q.db.Query(ctx, listMailThreadPage,
 		arg.MailboxID,
@@ -1237,6 +1239,69 @@ func (q *Queries) ListPostfixAliases(ctx context.Context) ([]MailboxAlias, error
 	return items, nil
 }
 
+const listSentThreadCandidates = `-- name: ListSentThreadCandidates :many
+SELECT id, mailbox_id, author_id, folder, from_address, to_address, cc, bcc, subject, text_body, html_body, status, starred, unread, provider_id, delivery_reason, raw_key, external_id, thread_id, message_id, in_reply_to, references_header, send_at, created_at, updated_at FROM mail_item WHERE mailbox_id=$1 AND status IN ('sent','captured','delivery_pending','delivery_uncertain')
+AND created_at>=$2::timestamptz
+AND lower(btrim(regexp_replace(subject,'^\s*((re|fwd?|aw|antw|wg|sv|vs|tr|rif|rv)\s*(\[[0-9]+\])?\s*:\s*)+','','i')))=lower(btrim(regexp_replace($3::text,'^\s*((re|fwd?|aw|antw|wg|sv|vs|tr|rif|rv)\s*(\[[0-9]+\])?\s*:\s*)+','','i')))
+AND btrim(regexp_replace(subject,'^\s*((re|fwd?|aw|antw|wg|sv|vs|tr|rif|rv)\s*(\[[0-9]+\])?\s*:\s*)+','','i'))<>''
+ORDER BY created_at DESC,id DESC LIMIT 20
+`
+
+type ListSentThreadCandidatesParams struct {
+	MailboxID string    `json:"mailbox_id"`
+	Since     time.Time `json:"since"`
+	Subject   string    `json:"subject"`
+}
+
+// Mail sent from the mailbox under the same subject, reply prefixes aside,
+// newest first: what a reply answers when its In-Reply-To names a
+// Message-ID the provider assigned and never told us.
+func (q *Queries) ListSentThreadCandidates(ctx context.Context, arg ListSentThreadCandidatesParams) ([]MailItem, error) {
+	rows, err := q.db.Query(ctx, listSentThreadCandidates, arg.MailboxID, arg.Since, arg.Subject)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MailItem
+	for rows.Next() {
+		var i MailItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.MailboxID,
+			&i.AuthorID,
+			&i.Folder,
+			&i.FromAddress,
+			&i.ToAddress,
+			&i.Cc,
+			&i.Bcc,
+			&i.Subject,
+			&i.TextBody,
+			&i.HTMLBody,
+			&i.Status,
+			&i.Starred,
+			&i.Unread,
+			&i.ProviderID,
+			&i.DeliveryReason,
+			&i.RawKey,
+			&i.ExternalID,
+			&i.ThreadID,
+			&i.MessageID,
+			&i.InReplyTo,
+			&i.ReferencesHeader,
+			&i.SendAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVisibleMailboxes = `-- name: ListVisibleMailboxes :many
 SELECT id, workspace_id, name, address, config_prefix, private, owner_subject, signature, sender_name, created_at FROM mailbox WHERE workspace_id=$1
 AND (NOT private OR owner_subject=$2) ORDER BY name,id
@@ -1346,6 +1411,22 @@ func (q *Queries) MailObjectReferenced(ctx context.Context, objectKey string) (b
 	var referenced bool
 	err := row.Scan(&referenced)
 	return referenced, err
+}
+
+const mailThreadExists = `-- name: MailThreadExists :one
+SELECT EXISTS(SELECT 1 FROM mail_item WHERE mailbox_id=$1 AND thread_id=$2)::boolean AS found
+`
+
+type MailThreadExistsParams struct {
+	MailboxID string `json:"mailbox_id"`
+	ThreadID  string `json:"thread_id"`
+}
+
+func (q *Queries) MailThreadExists(ctx context.Context, arg MailThreadExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mailThreadExists, arg.MailboxID, arg.ThreadID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const mailboxSenderDefault = `-- name: MailboxSenderDefault :one
@@ -1687,7 +1768,8 @@ func (q *Queries) UpdateMailFilter(ctx context.Context, arg UpdateMailFilterPara
 }
 
 const updateMailFlags = `-- name: UpdateMailFlags :one
-UPDATE mail_item SET folder=coalesce($2,folder),starred=coalesce($3,starred),unread=coalesce($4,unread),updated_at=now()
+UPDATE mail_item SET folder=coalesce($2,folder),starred=coalesce($3,starred),unread=coalesce($4,unread),
+updated_at=CASE WHEN coalesce($2,folder)=folder THEN updated_at ELSE now() END
 WHERE id=$1 RETURNING id, mailbox_id, author_id, folder, from_address, to_address, cc, bcc, subject, text_body, html_body, status, starred, unread, provider_id, delivery_reason, raw_key, external_id, thread_id, message_id, in_reply_to, references_header, send_at, created_at, updated_at
 `
 
@@ -1698,6 +1780,8 @@ type UpdateMailFlagsParams struct {
 	Unread  *bool       `json:"unread"`
 }
 
+// Reading or starring a message keeps its place and date in the list; only a
+// move to another folder counts as a change.
 func (q *Queries) UpdateMailFlags(ctx context.Context, arg UpdateMailFlagsParams) (MailItem, error) {
 	row := q.db.QueryRow(ctx, updateMailFlags,
 		arg.ID,

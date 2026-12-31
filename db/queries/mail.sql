@@ -40,7 +40,10 @@ SELECT * FROM mail_item WHERE id=$1 FOR UPDATE;
 UPDATE mail_item SET to_address=$2,cc=$3,bcc=$4,subject=$5,text_body=$6,html_body=$7,thread_id=$8,updated_at=now()
 WHERE id=$1 AND status='draft' RETURNING *;
 -- name: UpdateMailFlags :one
-UPDATE mail_item SET folder=coalesce(sqlc.narg(folder),folder),starred=coalesce(sqlc.narg(starred),starred),unread=coalesce(sqlc.narg(unread),unread),updated_at=now()
+-- Reading or starring a message keeps its place and date in the list; only a
+-- move to another folder counts as a change.
+UPDATE mail_item SET folder=coalesce(sqlc.narg(folder),folder),starred=coalesce(sqlc.narg(starred),starred),unread=coalesce(sqlc.narg(unread),unread),
+updated_at=CASE WHEN coalesce(sqlc.narg(folder),folder)=folder THEN updated_at ELSE now() END
 WHERE id=$1 RETURNING *;
 -- name: QueueMailItem :one
 UPDATE mail_item SET status='queued',send_at=$2,updated_at=now() WHERE id=$1 AND status='draft' RETURNING *;
@@ -69,8 +72,21 @@ SELECT id FROM mailbox ORDER BY id;
 SELECT EXISTS(SELECT 1 FROM mail_attachment a WHERE a.object_key=$1)::boolean AS referenced;
 -- name: FindMailThreadParent :one
 SELECT * FROM mail_item WHERE mailbox_id=$1 AND (message_id=$2 OR provider_id=$2) ORDER BY created_at DESC,id DESC LIMIT 1;
+-- name: ListSentThreadCandidates :many
+-- Mail sent from the mailbox under the same subject, reply prefixes aside,
+-- newest first: what a reply answers when its In-Reply-To names a
+-- Message-ID the provider assigned and never told us.
+SELECT * FROM mail_item WHERE mailbox_id=sqlc.arg(mailbox_id) AND status IN ('sent','captured','delivery_pending','delivery_uncertain')
+AND created_at>=sqlc.arg(since)::timestamptz
+AND lower(btrim(regexp_replace(subject,'^\s*((re|fwd?|aw|antw|wg|sv|vs|tr|rif|rv)\s*(\[[0-9]+\])?\s*:\s*)+','','i')))=lower(btrim(regexp_replace(sqlc.arg(subject)::text,'^\s*((re|fwd?|aw|antw|wg|sv|vs|tr|rif|rv)\s*(\[[0-9]+\])?\s*:\s*)+','','i')))
+AND btrim(regexp_replace(subject,'^\s*((re|fwd?|aw|antw|wg|sv|vs|tr|rif|rv)\s*(\[[0-9]+\])?\s*:\s*)+','','i'))<>''
+ORDER BY created_at DESC,id DESC LIMIT 20;
+-- name: MailThreadExists :one
+SELECT EXISTS(SELECT 1 FROM mail_item WHERE mailbox_id=$1 AND thread_id=$2)::boolean AS found;
 -- name: ListMailThreadPage :many
-SELECT * FROM mail_item WHERE mailbox_id=sqlc.arg(mailbox_id) AND (id=sqlc.arg(item_id) OR (thread_id<>'' AND thread_id=sqlc.arg(thread_id)))
+-- A conversation: the message itself and the others of its thread, without
+-- those in Spam or Trash.
+SELECT * FROM mail_item WHERE mailbox_id=sqlc.arg(mailbox_id) AND (id=sqlc.arg(item_id) OR (thread_id<>'' AND thread_id=sqlc.arg(thread_id) AND folder NOT IN ('spam','trash')))
 AND (sqlc.narg(before_time)::timestamptz IS NULL OR (updated_at,id)<(sqlc.narg(before_time)::timestamptz,sqlc.arg(before_id)::uuid))
 ORDER BY updated_at DESC,id DESC LIMIT sqlc.arg(page_limit);
 -- name: ListMailboxLabels :many

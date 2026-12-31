@@ -293,14 +293,8 @@ func persistInbound(ctx context.Context, tx pgx.Tx, mailboxID string, parsed Par
 	if err != nil {
 		return queries.MailItem{}, err
 	}
-	if parsed.InReplyTo != "" {
-		parent, parentErr := tq.FindMailThreadParent(ctx, queries.FindMailThreadParentParams{MailboxID: mailboxID, MessageID: parsed.InReplyTo})
-		if parentErr == nil && parent.ThreadID != "" {
-			parsed.Thread = parent.ThreadID
-		}
-		if parentErr != nil && !errors.Is(parentErr, pgx.ErrNoRows) {
-			return queries.MailItem{}, parentErr
-		}
+	if parsed.Thread, err = resolveThread(ctx, tq, mailboxID, parsed, lidza.Now(ctx)); err != nil {
+		return queries.MailItem{}, err
 	}
 	digest := sha256.Sum256(raw)
 	rawKey := "mail/" + mailboxID + "/raw/" + hex.EncodeToString(digest[:]) + ".eml"
