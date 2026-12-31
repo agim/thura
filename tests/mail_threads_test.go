@@ -120,7 +120,7 @@ func TestRepliesJoinTheConversationTheyAnswer(t *testing.T) {
 	// The migration joins replies stored before this: it moves the reply's
 	// whole conversation, and running it again changes nothing.
 	pool := db.From(ctx)
-	if _, err := pool.Exec(ctx, "UPDATE mail_item SET thread_id='<assigned-by-provider@mail.example>', created_at=now() WHERE id=ANY($1::uuid[])", []string{first.ID, second.ID}); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE mail_item SET thread_id='<assigned-by-provider@mail.example>', created_at=now()-CASE WHEN id=$2 THEN interval '2 minutes' ELSE interval '1 minute' END WHERE id=ANY($1::uuid[])", []string{first.ID, second.ID}, first.ID); err != nil {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob("db/migrations/*_join_mail_replies_to_the_conversation_they_answer.up.sql")

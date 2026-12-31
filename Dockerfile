@@ -8,7 +8,7 @@
 
 # Node comes from the pinned official image, not a downloaded installer script.
 FROM node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384 AS node
-FROM golang:1.27.4-bookworm AS build
+FROM golang:1.27.5-bookworm AS build
 ENV CGO_ENABLED=0
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*

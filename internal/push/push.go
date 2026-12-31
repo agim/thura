@@ -400,6 +400,7 @@ func deliver(ctx context.Context, queries *q.Queries, sub q.PushSubscription, jo
 	}
 	public, private, err := Keys(ctx)
 	if err != nil {
+		lidza.Log(ctx).Error("push notification not sent: VAPID keys unavailable", "error", err, "kind", job.Kind)
 		return outcome{}, err
 	}
 	ttl := job.Ttl
@@ -416,8 +417,12 @@ func deliver(ctx context.Context, queries *q.Queries, sub q.PushSubscription, jo
 	defer response.Body.Close()
 	detail := ""
 	if response.StatusCode >= 300 {
-		raw, _ := io.ReadAll(io.LimitReader(response.Body, 512))
-		detail = string(raw)
+		raw, err := io.ReadAll(io.LimitReader(response.Body, 512))
+		if err != nil {
+			detail = "response body unreadable: " + err.Error()
+		} else {
+			detail = string(raw)
+		}
 	}
 	return statusOutcome(response.StatusCode, detail), nil
 }

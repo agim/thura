@@ -1,7 +1,7 @@
 # Deployment and recovery
 
 Thura is a generated application on published Līdza v0.1.139. Build with Go
-1.27.4 or a later patched release in the same supported series. Build with
+1.27.5 or a later patched release in the same supported series. Build with
 `lidza build`; deploy the binary, production assets, and operator configuration
 using the generated Dockerfile/systemd deployment. Use a separate Postgres
 database and private local or S3-compatible storage. Valkey supplies the cache.
