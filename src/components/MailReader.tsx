@@ -3,6 +3,7 @@ import { ActionButton } from './ActionButton'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { api, type AttachmentView } from '@lidza/client'
+import { sanitizeFragment } from '../lib/sanitize'
 import DOMPurify, { type Config } from 'dompurify'
 import { Marked } from 'marked'
 import { userError } from '../lib/errors'
@@ -64,7 +65,7 @@ function blockText(element: Element) {
 // Rendered Markdown for one block: the same marked configuration and allowlist
 // as a text/plain body, tables boxed, unknown alignments dropped.
 function markdownFragment(text: string) {
-  const fragment = DOMPurify.sanitize(markdown.parse(text) as string, { ...markdownPolicy, RETURN_DOM_FRAGMENT: true })
+  const fragment = sanitizeFragment(markdown.parse(text) as string, markdownPolicy)
   for (const cell of fragment.querySelectorAll('[align]')) if (!/^(left|right|center)$/.test(cell.getAttribute('align') || '')) cell.removeAttribute('align')
   // Each table scrolls inside its own box, never the page.
   for (const table of fragment.querySelectorAll('table')) { const box = fragment.ownerDocument.createElement('div'); table.replaceWith(box); box.append(table) }
@@ -173,7 +174,7 @@ export function MailReader({ workspaceId, mailboxId, id, html, text, attachments
   const policy = asMarkdown ? markdownPolicy : htmlPolicy
   // Both passes strip source URLs. Only authenticated, re-encoded PNG bytes
   // are substituted, then the result is sanitized again and sandboxed.
-  const fragment = asMarkdown ? markdownFragment(text) : DOMPurify.sanitize(html, { ...htmlPolicy, RETURN_DOM_FRAGMENT: true })
+  const fragment = asMarkdown ? markdownFragment(text) : sanitizeFragment(html, htmlPolicy)
   if (!asMarkdown) renderMarkdownBlocks(fragment)
   for (const image of fragment.querySelectorAll('img')) {
     const src = image.getAttribute('src') || ''

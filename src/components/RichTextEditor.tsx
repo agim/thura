@@ -5,6 +5,7 @@ import { TableKit } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
 import Highlight from '@tiptap/extension-highlight'
 import { TextStyleKit } from '@tiptap/extension-text-style'
+import { sanitizeFragment } from '../lib/sanitize'
 import DOMPurify, { type DOMPurify as Purifier } from 'dompurify'
 import { Bold, Italic, Underline, List, ListOrdered, Link2, Unlink, Undo2, Redo2, RemoveFormatting, Quote, AlignLeft, AlignCenter, AlignRight, Table2, Highlighter, Minus, Strikethrough } from 'lucide-react'
 import { ActionButton } from './ActionButton'
@@ -48,7 +49,7 @@ function renderPurifier() {
 /** The display profile for HTML this app did not author (uploaded or imported Drive files, stored descriptions): the editor's tags, an allowlist of harmless styles, and links that cannot reach their opener. */
 export const cleanRenderedHTML = (html: string) => renderPurifier().sanitize(html, { ALLOWED_TAGS: tags, ALLOWED_ATTR: ['href', 'target', 'rel', 'style', 'colspan', 'rowspan'], ALLOW_DATA_ATTR: false })
 export function plainToHTML(text: string) { return text.split('\n').map(line => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`).join('') }
-export function richHTMLText(html: string) { return DOMPurify.sanitize(cleanRichHTML(html).replace(/<\/(p|li|h[1-6]|tr)>/gi, '</$1>\n').replace(/<br\s*\/?\s*>/gi, '\n'), { RETURN_DOM_FRAGMENT: true }).textContent || '' }
+export function richHTMLText(html: string) { return sanitizeFragment(cleanRichHTML(html).replace(/<\/(p|li|h[1-6]|tr)>/gi, '</$1>\n').replace(/<br\s*\/?\s*>/gi, '\n'), {}).textContent || '' }
 export function RichContent({ html, text }: { html?: string; text: string }) {
   return html ? <div className="rich-content" dangerouslySetInnerHTML={{ __html: cleanRenderedHTML(html) }} /> : <div className="rich-content plain-content">{text}</div>
 }
